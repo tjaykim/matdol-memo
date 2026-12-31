@@ -1,0 +1,3 @@
+download/* binary
+*.sh text eol=lf
+download/*.sh -text
