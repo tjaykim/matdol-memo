@@ -335,8 +335,15 @@ pub struct CaptureSpec {
     pub delay: u32,
 }
 
+/// Language of data files written before the language setting existed (the app was Korean only then).
+/// New users start in English, see Settings::default
 fn default_lang() -> String {
     "ko".into()
+}
+
+/// Settings of data files that have no settings at all
+fn old_settings() -> Settings {
+    Settings { lang: default_lang(), ..Default::default() }
 }
 
 impl Default for Settings {
@@ -352,7 +359,7 @@ impl Default for Settings {
             master_pw: None,
             lock_all_with_master: false,
             last_opacity: None,
-            lang: default_lang(),
+            lang: "en".into(),
             snap: true,
             last_capture: None,
             capture_delay: 0,
@@ -375,7 +382,7 @@ pub struct Db {
     pub next_id: u64,
     pub projects: Vec<Project>,
     pub memos: Vec<Memo>,
-    #[serde(default)]
+    #[serde(default = "old_settings")]
     pub settings: Settings,
     /// Something to tell the user after loading (e.g. restored from a backup). Not saved
     #[serde(skip)]
@@ -1335,6 +1342,18 @@ pub fn rename_labels_v4(m: &mut Memo) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_users_start_in_english_and_old_files_stay_korean() {
+        assert_eq!(Db::default().settings.lang, "en");
+        let mut v = serde_json::to_value(Db::default()).unwrap();
+        v["settings"]["lang"] = "ja".into();
+        assert_eq!(parse(v.to_string().as_bytes()).unwrap().settings.lang, "ja");
+        v["settings"].as_object_mut().unwrap().remove("lang");
+        assert_eq!(parse(v.to_string().as_bytes()).unwrap().settings.lang, "ko");
+        v.as_object_mut().unwrap().remove("settings");
+        assert_eq!(parse(v.to_string().as_bytes()).unwrap().settings.lang, "ko");
+    }
     #[test]
     fn labels_v4() {
         let mut db = Db { next_id: 1, version: DATA_VERSION, ..Default::default() };

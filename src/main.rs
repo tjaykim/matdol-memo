@@ -59,7 +59,7 @@ fn main() -> eframe::Result {
     if let Some(l) = &inst_lang {
         i18n::set_lang(l);
     }
-    let mut db = load_or_ask();
+    let mut db = load_or_ask(inst_lang.is_some());
     if let Some(l) = inst_lang {
         db.settings.lang = l;
         let _ = db.save();
@@ -108,7 +108,7 @@ fn main() -> eframe::Result {
 }
 
 /// Load the notes. If the file exists but cannot be read, ask instead of starting fresh (so empty notes never overwrite real ones)
-fn load_or_ask() -> model::Db {
+fn load_or_ask(lang_known: bool) -> model::Db {
     use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
     loop {
         let e = match model::Db::load() {
@@ -125,12 +125,12 @@ fn load_or_ask() -> model::Db {
             });
             t
         };
-        // The notes are not loaded yet, so the chosen language may be unknown → show English as well
+        // The notes are not loaded yet, so the chosen language is unknown → show English, then Korean (the first language of the app)
         let mut text = say();
-        if i18n::lang() == i18n::Lang::Ko {
-            i18n::set_lang("en");
-            text = format!("{text}\n\n{}", say());
+        if !lang_known {
             i18n::set_lang("ko");
+            text = format!("{text}\n\n{}", say());
+            i18n::set_lang("en");
         }
         let r = MessageDialog::new()
             .set_title("matdol memo")

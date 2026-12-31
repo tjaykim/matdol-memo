@@ -51,8 +51,9 @@ BrandingText "${APPNAME} ${VERSION}"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
-!insertmacro MUI_LANGUAGE "Korean"
+; The first one is the fallback
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Korean"
 !insertmacro MUI_LANGUAGE "Japanese"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "Spanish"
@@ -151,6 +152,12 @@ FunctionEnd
 Var HadLang
 Function .onInit
   ReadRegStr $HadLang HKCU "${MUI_LANGDLL_REGISTRY_KEY}" "${MUI_LANGDLL_REGISTRY_VALUENAME}"
+  ; New users: English is preselected, whatever the Windows language is.
+  ; If notes already exist (reinstall), the Windows language stays preselected
+  ${If} $HadLang == ""
+  ${AndIfNot} ${FileExists} "$APPDATA\matdol-memo\*.*"
+    StrCpy $LANGUAGE ${LANG_ENGLISH}
+  ${EndIf}
   !insertmacro MUI_LANGDLL_DISPLAY
 FunctionEnd
 
@@ -172,8 +179,8 @@ Section "matdol memo" SecMain
   File "${SRCDIR}\THIRD-PARTY-LICENSES.txt"
   ${If} $HadLang == ""
   ; Tell the app the chosen language (read once at first start, then deleted)
-  ${If} $LANGUAGE == ${LANG_ENGLISH}
-    StrCpy $0 "en"
+  ${If} $LANGUAGE == ${LANG_KOREAN}
+    StrCpy $0 "ko"
   ${ElseIf} $LANGUAGE == ${LANG_JAPANESE}
     StrCpy $0 "ja"
   ${ElseIf} $LANGUAGE == ${LANG_SIMPCHINESE}
@@ -205,7 +212,7 @@ Section "matdol memo" SecMain
   ${ElseIf} $LANGUAGE == ${LANG_ARABIC}
     StrCpy $0 "ar"
   ${Else}
-    StrCpy $0 "ko"
+    StrCpy $0 "en"
   ${EndIf}
   FileOpen $1 "$INSTDIR\install_lang.txt" w
   FileWrite $1 $0

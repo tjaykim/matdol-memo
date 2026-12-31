@@ -34,8 +34,21 @@ if [ "$UNINSTALL" = "1" ]; then
   exec sh "$LIB/uninstall.sh"
 fi
 
-# Messages in the chosen language (--lang), otherwise the system language
-case "${LANG_CHOICE:-${LANG:-}}" in
+# Installed before and notes exist: keep the language chosen in the app (unless --lang is given)
+KEEP_LANG=0
+if [ -z "$LANG_CHOICE" ]; then
+  DATA="${XDG_DATA_HOME:-$HOME/.local/share}/matdol-memo"
+  if [ -s "$DATA/location.txt" ]; then DATA=$(cat "$DATA/location.txt"); fi
+  if [ -f "$DATA/data.json" ]; then
+    KEEP_LANG=1
+    LANG_CHOICE=$(grep -o '"lang": *"[A-Za-z-]*"' "$DATA/data.json" | head -n 1 | cut -d'"' -f4)
+    # Files from before the language setting are Korean
+    LANG_CHOICE=${LANG_CHOICE:-ko}
+  fi
+fi
+
+# Messages in the chosen language, otherwise English
+case "$LANG_CHOICE" in
   ko*) M_RUN="matdol memo 가 실행 중입니다. 트레이 메뉴의 '종료'로 끄세요."; M_ENTER="끈 뒤 Enter 를 누르세요 (그만두기 Ctrl+C): " ;;
   ja*) M_RUN="matdol memo が実行中です。トレイメニューの「終了」で閉じてください。"; M_ENTER="閉じたら Enter を押してください (中止は Ctrl+C): " ;;
   zh-TW*|zh_TW*|zh_HK*|zh_MO*|zh_Hant*) M_RUN="matdol memo 正在執行。請用系統匣選單中的「結束」關閉它。"; M_ENTER="然後按 Enter (按 Ctrl+C 停止): " ;;
@@ -65,31 +78,13 @@ while pgrep -x matdol-memo >/dev/null 2>&1; do
   fi
 done
 
-# Choose the language
+# Choose the language (English is preselected)
 if [ -z "$LANG_CHOICE" ]; then
-  case "${LANG:-}" in
-    zh_TW*|zh_HK*|zh_MO*|zh_Hant*) DEF=zh-TW ;;
-    ko*) DEF=ko ;;
-    ja*) DEF=ja ;;
-    zh*) DEF=zh ;;
-    es*) DEF=es ;;
-    fr*) DEF=fr ;;
-    de*) DEF=de ;;
-    it*) DEF=it ;;
-    pt*) DEF=pt ;;
-    ru*) DEF=ru ;;
-    tr*) DEF=tr ;;
-    vi*) DEF=vi ;;
-    th*) DEF=th ;;
-    id*) DEF=id ;;
-    hi*) DEF=hi ;;
-    ar*) DEF=ar ;;
-    *) DEF=en ;;
-  esac
+  DEF=en
   if gui; then
     LANG_CHOICE=$(zenity --list --radiolist --title="matdol memo $VERSION" --text="Language / 언어" --column="" --column="code" --column="Language" \
-      $( [ $DEF = ko ] && echo TRUE || echo FALSE ) ko "한국어" \
       $( [ $DEF = en ] && echo TRUE || echo FALSE ) en "English" \
+      $( [ $DEF = ko ] && echo TRUE || echo FALSE ) ko "한국어" \
       $( [ $DEF = ja ] && echo TRUE || echo FALSE ) ja "日本語" \
       $( [ $DEF = zh ] && echo TRUE || echo FALSE ) zh "简体中文" \
       $( [ $DEF = zh-TW ] && echo TRUE || echo FALSE ) zh-TW "繁體中文" \
@@ -109,7 +104,7 @@ if [ -z "$LANG_CHOICE" ]; then
   else
     echo "matdol memo $VERSION"
     echo "Language / 언어   [default: $DEF]"
-    echo "  1) 한국어  2) English  3) 日本語  4) 简体中文"
+    echo "  1) English  2) 한국어  3) 日本語  4) 简体中文"
     echo "  5) 繁體中文  6) Español  7) Français  8) Deutsch"
     echo "  9) Italiano  10) Português  11) Русский  12) Türkçe"
     echo "  13) Tiếng Việt  14) ไทย  15) Bahasa Indonesia  16) हिन्दी"
@@ -117,8 +112,8 @@ if [ -z "$LANG_CHOICE" ]; then
     printf "> "
     read n || n=""
     case "$n" in
-      1) LANG_CHOICE=ko ;;
-      2) LANG_CHOICE=en ;;
+      1) LANG_CHOICE=en ;;
+      2) LANG_CHOICE=ko ;;
       3) LANG_CHOICE=ja ;;
       4) LANG_CHOICE=zh ;;
       5) LANG_CHOICE=zh-TW ;;
@@ -175,7 +170,7 @@ mkdir -p "$LIB" "$BIN" "$APPS" "$ICONS"
 LINE=$(awk '/^__PAYLOAD__$/ { print NR + 1; exit 0 }' "$0")
 tail -n +"$LINE" "$0" | tar xzf - -C "$LIB"
 chmod +x "$LIB/matdol-memo"
-printf "%s" "$LANG_CHOICE" > "$LIB/install_lang.txt"
+if [ "$KEEP_LANG" = 0 ]; then printf "%s" "$LANG_CHOICE" > "$LIB/install_lang.txt"; fi
 cp "$LIB/icon256.png" "$ICONS/matdol-memo.png"
 ln -sf "$LIB/matdol-memo" "$BIN/matdol-memo"
 

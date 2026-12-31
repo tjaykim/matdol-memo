@@ -52,14 +52,17 @@ const ALL: [Lang; 17] = [
     Lang::Ko, Lang::En, Lang::Ja, Lang::Zh, Lang::ZhTw, Lang::Es, Lang::Fr, Lang::De, Lang::It, Lang::Pt, Lang::Ru, Lang::Tr, Lang::Vi, Lang::Th, Lang::Id, Lang::Hi, Lang::Ar,
 ];
 
+/// Position of English in LANGS: used until a language is known
+const EN: u8 = Lang::En as u8;
+
 #[cfg(not(test))]
-static LANG: AtomicU8 = AtomicU8::new(0);
+static LANG: AtomicU8 = AtomicU8::new(EN);
 // Tests run several languages in parallel, so per thread
 #[cfg(test)]
 thread_local!(static LANG_T: AtomicU8 = const { AtomicU8::new(0) });
 
 pub fn set_lang(lang: &str) {
-    let n = LANGS.iter().position(|(c, _)| *c == lang).unwrap_or(0) as u8;
+    let n = LANGS.iter().position(|(c, _)| *c == lang).map_or(EN, |n| n as u8);
     #[cfg(not(test))]
     LANG.store(n, Ordering::Relaxed);
     #[cfg(test)]
@@ -76,7 +79,7 @@ pub fn lang() -> Lang {
 
 /// Language name (shown in the settings)
 pub fn lang_name(code: &str) -> &'static str {
-    LANGS.iter().find(|(c, _)| *c == code).map(|(_, n)| *n).unwrap_or("한국어")
+    LANGS.iter().find(|(c, _)| *c == code).map(|(_, n)| *n).unwrap_or("English")
 }
 
 pub fn is_en() -> bool {
