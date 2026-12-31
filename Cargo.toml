@@ -1,0 +1,47 @@
+[package]
+name = "matdol-memo"
+version = "0.36.1"
+edition = "2021"
+license = "MIT"
+description = "Light sticky notes for Windows and Linux that live in the system tray and link into flows"
+repository = "https://github.com/tjaykim/matdol-memo"
+publish = false
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "clipboard", "glow", "x11", "wayland", "persistence"] }
+egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "7"
+tray-icon = "0.28"
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+arboard = { version = "3.7", default-features = false, features = ["image-data"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_Graphics_Dwm", "Win32_System_Threading", "Win32_Security"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_Variant", "Win32_System_Ole", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+libloading = "0.9"
+x11rb = { version = "0.13", features = ["randr"] }
+
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# Faster tests: optimize only third-party crates such as image scaling and font parsing
+[profile.test.package."*"]
+opt-level = 2
+
+# Modified copies of epaint (text drawing) and egui (selection highlight) that draw right-to-left text (Arabic etc.), Thai and Hindi correctly.
+# The changes are described in vendor/README.md
+[patch.crates-io]
+epaint = { path = "vendor/epaint" }
+egui = { path = "vendor/egui" }
