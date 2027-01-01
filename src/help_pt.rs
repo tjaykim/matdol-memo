@@ -43,7 +43,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         title: "Captura de tela",
         items: &[
-            "Menu do botão direito › Capturar tela inteira / Capturar área / Capturar janela (clique na janela) / Repetir última captura. Atraso: agora, 1, 3, 5 ou 10 s. Os quadros se escondem durante a captura. Ao gravar uma área ou janela, você escolhe primeiro e depois começa a contagem.",
+            "Menu do botão direito › 📷 Capturar tela…: escolha a área (tela inteira, retângulo, a janela clicada ou a última área) e o atraso (agora, 1, 3, 5 ou 10 s), e comece. As escolhas ficam guardadas para a próxima vez. Os quadros se escondem durante a captura. Ao gravar uma área ou janela, você escolhe primeiro e depois começa a contagem.",
             "Capturas e GIFs ficam reunidos em uma única nota ‘Capturas’ por quadro. Feita durante a edição, a imagem também entra no cursor daquela nota (excluir em um lugar remove dos dois). Capturas mostra miniaturas lado a lado: clique para mostrar o arquivo na pasta (uma janela do Explorador já aberta vem para a frente), clique duplo para abrir. Clique direito › ‘Excluir tudo’ exclui os arquivos também. Eles ficam em attachments/capture na pasta de dados, com nomes que começam com img1_, gif1_ ou vid1_. A nota Capturas não pode ser excluída e fica oculta quando vazia. As capturas também vão para a área de transferência.",
             "🎞 Gravar tela…: escolha o formato (GIF ou MP4), a área (tela inteira, retângulo, última área), os quadros por segundo e a duração, e comece. ■ na caixinha de gravação para antes. O MP4 usa o codificador H.264 do Windows; no Linux é preciso ter o ffmpeg instalado.",
             "Ao escolher uma área, Esc ou clique direito = cancelar.",

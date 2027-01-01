@@ -43,7 +43,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         title: "Ekran yakalama",
         items: &[
-            "Sağ tık menüsü › Tüm ekranı yakala / Alan yakala / Pencere yakala (pencereye tıklayın) / Son yakalamayı yinele. Gecikme: hemen, 1, 3, 5 veya 10 sn. Yakalama sırasında panolar gizlenir. Alan veya pencere kaydederken önce seçim yapılır, sonra geri sayım başlar.",
+            "Sağ tık menüsü › 📷 Ekranı yakala…: alanı (tüm ekran, dikdörtgen, tıklanan pencere veya son alan) ve gecikmeyi (hemen, 1, 3, 5 veya 10 sn) seçip başlatın. Seçimleriniz bir sonraki sefer için saklanır. Yakalama sırasında panolar gizlenir. Alan veya pencere kaydederken önce seçim yapılır, sonra geri sayım başlar.",
             "Yakalamalar ve GIF’ler her panoda tek bir ‘Yakalamalar’ notunda toplanır. Düzenlerken alınan resim o notun imleç konumuna da girer (bir yerden silmek ikisinden de kaldırır). Yakalamalar küçük resimleri yan yana gösterir: klasörde göstermek için tıklayın (açık Gezgin penceresi öne gelir), dosyayı açmak için çift tıklayın. Sağ tık › ‘Tümünü sil’ dosyaları da siler. Dosyalar veri klasöründeki attachments/capture içindedir; adları img1_, gif1_ veya vid1_ ile başlar. Yakalamalar notu silinemez ve boşken gizlidir. Yakalamalar geçici belleğe de kopyalanır.",
             "🎞 Ekranı kaydet…: biçimi (GIF veya MP4), alanı (tüm ekran, dikdörtgen, son alan), saniyedeki kare sayısını ve süreyi seçip başlatın. Küçük kayıt kutusundaki ■ erken durdurur. MP4, Windows’un kendi H.264 kodlayıcısını kullanır; Linux’ta ffmpeg kurulu olmalıdır.",
             "Alan seçerken Esc veya sağ tık = iptal.",

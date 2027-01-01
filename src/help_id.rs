@@ -43,7 +43,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         title: "Tangkapan layar",
         items: &[
-            "Menu klik kanan › Tangkap seluruh layar / Tangkap area / Tangkap jendela (klik jendelanya) / Ulangi tangkapan terakhir. Jeda: langsung, 1, 3, 5, atau 10 detik. Papan disembunyikan selama penangkapan. Saat merekam area atau jendela, Anda memilih dulu lalu hitung mundur dimulai.",
+            "Menu klik kanan › 📷 Tangkap layar…: pilih area (seluruh layar, persegi, jendela yang diklik, atau area terakhir) dan jeda mulai (langsung, 1, 3, 5, atau 10 detik), lalu mulai. Pilihan Anda disimpan untuk berikutnya. Papan disembunyikan selama penangkapan. Saat merekam area atau jendela, Anda memilih dulu lalu hitung mundur dimulai.",
             "Tangkapan dan GIF terkumpul dalam satu memo ‘Tangkapan’ per papan. Bila diambil saat mengedit, gambar juga masuk di posisi kursor memo itu (menghapus di satu tempat menghapus di keduanya). Tangkapan menampilkan gambar mini berdampingan: klik untuk menampilkannya di folder (jendela Explorer yang sudah terbuka dibawa ke depan), klik ganda untuk membuka berkas. Klik kanan › ‘Hapus semua’ juga menghapus berkas. Berkas ada di attachments/capture dalam folder data, dengan nama berawalan img1_, gif1_, atau vid1_. Memo Tangkapan tidak dapat dihapus dan tersembunyi bila kosong. Tangkapan juga disalin ke papan klip.",
             "🎞 Rekam layar…: pilih format (GIF atau MP4), area (seluruh layar, persegi, area terakhir), bingkai per detik, dan durasi, lalu mulai. ■ di kotak rekaman kecil menghentikan lebih awal. MP4 memakai pengode H.264 bawaan Windows; di Linux perlu ffmpeg terpasang.",
             "Saat memilih area, Esc atau klik kanan = batal.",

@@ -58,7 +58,7 @@ struct CaptureJob {
     region: bool,
     /// Pick a window (captures the clicked window)
     window: bool,
-    /// For "repeat last capture": the rectangle used that time
+    /// For "last area": the rectangle used that time
     repeat: Option<[i32; 4]>,
     due: Instant,
     delay: u32,
@@ -175,13 +175,10 @@ enum Action {
     ProjDockHidden(u64, bool),
     /// Anchor character for viewing (does not change the modified time)
     SetAnchor(u64, usize),
-    /// Screen capture: (destination, whether it is a rectangle)
-    /// 0 = whole screen, 1 = rectangle, 2 = window
-    Capture(CapTarget, u8),
+    /// Open the screen capture settings window
+    CaptureSetup(CapTarget),
     /// Open the GIF recording settings window
     GifSetup(CapTarget),
-    CaptureRepeat(CapTarget),
-    CaptureDelay(u32),
     ProjManage(u64, ManageTab),
     ProjColor(u64, usize),
     ProjCustomColor(u64, [u8; 3]),
@@ -284,6 +281,8 @@ pub struct MemoApp {
     cap_sel: Option<CaptureSel>,
     /// GIF recording settings window (destination)
     gif_setup: Option<CapTarget>,
+    /// Screen capture settings window
+    cap_setup: Option<CapTarget>,
     /// "Move or copy to another board" window
     transfer: Option<TransferDlg>,
     /// Pinned boards that are temporarily lowered (topmost again once the mouse leaves their area)
@@ -454,6 +453,7 @@ impl MemoApp {
             cap_job: None,
             cap_sel: None,
             gif_setup: None,
+            cap_setup: None,
             transfer: None,
             lowered: HashMap::new(),
             peek: HashMap::new(),
@@ -1137,18 +1137,18 @@ impl MemoApp {
                     }
                     self.touch();
                 }
-                Action::Capture(target, mode) => {
-                    let delay = self.db.settings.capture_delay;
-                    self.cap_job = Some(CaptureJob { target, region: mode == 1, window: mode == 2, repeat: None, due: Instant::now() + std::time::Duration::from_millis(400 + delay as u64 * 1000), delay, gif: false });
+                Action::CaptureSetup(target) => {
+                    self.gif_setup = None;
+                    self.forget("gifpos", "gif_setup");
+                    self.forget("cappos", "cap_setup");
+                    self.cap_setup = Some(target);
                 }
                 Action::GifSetup(target) => {
                     if self.gif_rec.is_none() {
+                        self.cap_setup = None;
+                        self.forget("cappos", "cap_setup");
+                        self.forget("gifpos", "gif_setup");
                         self.gif_setup = Some(target);
-                    }
-                }
-                Action::CaptureRepeat(target) => {
-                    if let Some(spec) = self.db.settings.last_capture {
-                        self.cap_job = Some(CaptureJob { target, region: spec.region, window: false, repeat: spec.region.then_some(spec.rect), due: Instant::now() + std::time::Duration::from_millis(400 + spec.delay as u64 * 1000), delay: spec.delay, gif: false });
                     }
                 }
                 Action::DockOrder(ids) => {
@@ -1177,10 +1177,6 @@ impl MemoApp {
                             }
                         }
                     }
-                    self.touch();
-                }
-                Action::CaptureDelay(d) => {
-                    self.db.settings.capture_delay = d;
                     self.touch();
                 }
                 Action::MemoDock(id, on) => {
@@ -1575,7 +1571,7 @@ impl MemoApp {
                     (Some(pos), Some(r)) => !r.contains(pos) && ctx.layer_id_at(pos).map(|l| l.order == egui::Order::Background).unwrap_or(true),
                     _ => false,
                 };
-            let busy = self.menu.is_some() || self.memo_settings.contains(&eid) || self.pw_prompt.is_some() || self.confirm.is_some() || self.capturing() || self.gif_setup.is_some();
+            let busy = self.menu.is_some() || self.memo_settings.contains(&eid) || self.pw_prompt.is_some() || self.confirm.is_some() || self.capturing() || self.gif_setup.is_some() || self.cap_setup.is_some();
             let left_app = focused == Some(false) && self.inline_seen_focus && !busy;
             if pressed_outside || left_app {
                 self.close_editor(eid);
@@ -2252,7 +2248,7 @@ impl MemoApp {
                             MenuKind::Project(pid) => {
                                 let p = self.db.project(pid).unwrap().clone();
                                 let hidden_count = self.db.memos.iter().filter(|m| m.project == pid && m.trashed.is_none() && !m.visible).count();
-                                project_menu(ui, &p, hidden_count, self.show_hidden.contains(&pid), self.db.settings.last_capture.is_some(), self.db.settings.capture_delay, actions);
+                                project_menu(ui, &p, hidden_count, self.show_hidden.contains(&pid), actions);
                             }
                             MenuKind::Memo(mid) | MenuKind::Editor(mid) => {
                                 let m = self.db.memo(mid).unwrap().clone();
@@ -2263,8 +2259,6 @@ impl MemoApp {
                                     editing: matches!(kind, MenuKind::Editor(_)) || self.inline_edit == Some(mid) || self.editors.contains(&mid),
                                     inline: self.inline_edit == Some(mid),
                                     char_limit: self.db.settings.char_limit,
-                                    has_last_capture: self.db.settings.last_capture.is_some(),
-                                    capture_delay: self.db.settings.capture_delay,
                                     default_font: self.db.settings.default_font,
                                 };
                                 memo_menu(ui, &m, &info, actions);
@@ -2309,7 +2303,7 @@ impl MemoApp {
             }
         }
         // Custom colors from the rainbow button are chosen by dragging, so the menu stays open
-        if close || actions[before..].iter().any(|a| !matches!(a, Action::ProjCustomColor(..) | Action::MemoBgCustom(..) | Action::CaptureDelay(..))) {
+        if close || actions[before..].iter().any(|a| !matches!(a, Action::ProjCustomColor(..) | Action::MemoBgCustom(..))) {
             self.menu = None;
         }
     }
@@ -5170,7 +5164,7 @@ impl eframe::App for MemoApp {
 // Helpers
 // ----------------------------------------------------------------------
 
-/// Minimum width of the recording settings window
+/// Minimum width of the capture and recording settings windows
 const GIF_SETUP_W: f32 = 330.0;
 
 /// Pick list (combo box): never wider than the window, however many or long the items. (value, shown text, selectable)
@@ -5339,87 +5333,30 @@ fn snap_pos(r: egui::Rect, monitor: Option<Vec2>, others: &[egui::Rect], dist: f
     Some(r.min + Vec2::new(dx, dy))
 }
 
-/// Screen capture part of the menu: whole screen / rectangle / repeat last + delay
-fn capture_section(ui: &mut egui::Ui, target: CapTarget, has_last: bool, delay: u32, actions: &mut Vec<Action>) {
-    if ui.button(tr("📷 화면 전체 캡처")).clicked() {
-        actions.push(Action::Capture(target, 0));
+/// Screen capture part of the menu: each item opens its settings window
+fn capture_section(ui: &mut egui::Ui, target: CapTarget, actions: &mut Vec<Action>) {
+    if ui.button(tr("📷 화면 캡처…")).clicked() {
+        actions.push(Action::CaptureSetup(target));
         ui.close();
     }
-    if icon_button(ui, tr("사각 영역 캡처"), paint_region_icon).clicked() {
-        actions.push(Action::Capture(target, 1));
-        ui.close();
-    }
-    if icon_button(ui, tr("창 캡처"), paint_window_icon).clicked() {
-        actions.push(Action::Capture(target, 2));
-        ui.close();
-    }
-    if ui.add_enabled(has_last, egui::Button::new(tr("↻ 직전 캡처 반복"))).clicked() {
-        actions.push(Action::CaptureRepeat(target));
-        ui.close();
-    }
-    if ui.button(tr("🎞 화면 녹화 (GIF·MP4)…")).clicked() {
+    if ui.button(tr("🎞 화면 녹화…")).clicked() {
         actions.push(Action::GifSetup(target));
         ui.close();
     }
-    ui.horizontal(|ui| {
-        ui.add_space(6.0);
-        ui.label(RichText::new(tr("지연")).small().weak());
-        ui.spacing_mut().item_spacing.x = 3.0;
-        for d in [0u32, 1, 3, 5, 10] {
-            let label = if d == 0 { tr("바로").to_string() } else { trf("{}초", &[&d]) };
-            if ui.selectable_label(delay == d, RichText::new(label).small()).clicked() {
-                actions.push(Action::CaptureDelay(d));
-            }
-        }
-    });
 }
 
-/// Menu button with a hand-drawn icon on the left (icon cell = square of the text size)
-fn icon_button(ui: &mut egui::Ui, text: &str, paint: fn(&egui::Painter, egui::Rect, Color32)) -> egui::Response {
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let side = (font.size * 1.1).round();
-    let mut job = egui::text::LayoutJob::default();
-    job.append(text, side + 4.0, egui::TextFormat { font_id: font, color: ui.visuals().text_color(), ..Default::default() });
-    let resp = ui.button(job);
-    let col = ui.visuals().widgets.style(&resp).text_color();
-    let pad = ui.spacing().button_padding.x;
-    let r = egui::Rect::from_min_size(egui::pos2(resp.rect.left() + pad, resp.rect.center().y - side / 2.0), Vec2::splat(side));
-    paint(ui.painter(), r, col);
-    resp
-}
-
-/// Rectangle selection icon: dotted rectangle + four corner brackets
-fn paint_region_icon(p: &egui::Painter, r: egui::Rect, col: Color32) {
-    let r = r.shrink(1.0);
-    let k = (r.width() * 0.3).round();
-    let st = Stroke::new(1.6, col);
-    for (c, dx, dy) in [(r.left_top(), 1.0, 1.0), (r.right_top(), -1.0, 1.0), (r.left_bottom(), 1.0, -1.0), (r.right_bottom(), -1.0, -1.0)] {
-        p.line_segment([c, c + Vec2::new(k * dx, 0.0)], st);
-        p.line_segment([c, c + Vec2::new(0.0, k * dy)], st);
-    }
-    // Dotted between the corners
-    let thin = Stroke::new(1.0, col.gamma_multiply(0.8));
-    let dash = |a: egui::Pos2, b: egui::Pos2| {
-        let len = (b - a).length();
-        let dir = (b - a) / len.max(1.0);
-        let mut t = 0.0;
-        while t < len {
-            p.line_segment([a + dir * t, a + dir * (t + 2.0).min(len)], thin);
-            t += 4.0;
-        }
+/// Choices for the area lists of the capture and recording settings (0 = whole screen, 1 = pick a rectangle, 3 = pick a window, 2 = last area)
+fn area_items(last: Option<[i32; 4]>) -> [(u8, String, bool); 4] {
+    let last_name = match last {
+        Some(r) => trf("직전 영역 ({} × {})", &[&r[2], &r[3]]),
+        None => tr("직전 영역").to_string(),
     };
-    dash(r.left_top() + Vec2::new(k + 2.0, 0.0), r.right_top() - Vec2::new(k + 1.0, 0.0));
-    dash(r.left_bottom() + Vec2::new(k + 2.0, 0.0), r.right_bottom() - Vec2::new(k + 1.0, 0.0));
-    dash(r.left_top() + Vec2::new(0.0, k + 2.0), r.left_bottom() - Vec2::new(0.0, k + 1.0));
-    dash(r.right_top() + Vec2::new(0.0, k + 2.0), r.right_bottom() - Vec2::new(0.0, k + 1.0));
+    [(0, tr("화면 전체").to_string(), true), (1, tr("사각 영역 고르기").to_string(), true), (3, tr("창 고르기").to_string(), true), (2, last_name, last.is_some())]
 }
 
-/// Window capture icon: a small window with a title bar
-fn paint_window_icon(p: &egui::Painter, r: egui::Rect, col: Color32) {
-    let r = egui::Rect::from_center_size(r.center(), Vec2::new(r.width() - 1.0, r.height() * 0.8));
-    p.rect_stroke(r, 1.5, Stroke::new(1.3, col), egui::StrokeKind::Inside);
-    let bar = egui::Rect::from_min_max(r.min, egui::pos2(r.max.x, r.min.y + (r.height() * 0.28).max(3.0)));
-    p.rect_filled(bar, egui::CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, col);
+/// Start delay list, shared by the capture and recording settings
+fn delay_list(ui: &mut egui::Ui, id: &str, delay: &mut u32) {
+    pick_list(ui, id, delay, &[0u32, 1, 3, 5, 10].map(|d| (d, if d == 0 { tr("바로").to_string() } else { trf("{}초", &[&d]) }, true)));
 }
 
 /// Small heading inside a menu (left-aligned with the button text)
@@ -5438,7 +5375,7 @@ fn menu_sep(ui: &mut egui::Ui) {
     ui.painter().line_segment([egui::pos2(x0, r.center().y), egui::pos2(x1.max(x0 + 20.0), r.center().y)], Stroke::new(1.0, Color32::from_gray(205)));
 }
 
-fn project_menu(ui: &mut egui::Ui, p: &Project, hidden_count: usize, show_hidden: bool, has_last_capture: bool, capture_delay: u32, actions: &mut Vec<Action>) {
+fn project_menu(ui: &mut egui::Ui, p: &Project, hidden_count: usize, show_hidden: bool, actions: &mut Vec<Action>) {
     let pid = p.id;
     let mut item = |ui: &mut egui::Ui, label: &str, a: Action| {
         if ui.button(label).clicked() {
@@ -5467,7 +5404,7 @@ fn project_menu(ui: &mut egui::Ui, p: &Project, hidden_count: usize, show_hidden
         None => {}
     }
     menu_sep(ui);
-    capture_section(ui, CapTarget::NewIn(pid), has_last_capture, capture_delay, actions);
+    capture_section(ui, CapTarget::NewIn(pid), actions);
     menu_sep(ui);
     let mut item = |ui: &mut egui::Ui, label: &str, a: Action| {
         if ui.button(label).clicked() {
@@ -5544,8 +5481,6 @@ struct MemoMenuInfo {
     /// Editing inside the board window
     inline: bool,
     char_limit: usize,
-    has_last_capture: bool,
-    capture_delay: u32,
     default_font: u8,
 }
 
@@ -5683,7 +5618,7 @@ fn memo_menu(ui: &mut egui::Ui, m: &Memo, info: &MemoMenuInfo, actions: &mut Vec
         actions.push(Action::AttachPick(id));
         ui.close();
     }
-    capture_section(ui, CapTarget::Memo(id), info.has_last_capture, info.capture_delay, actions);
+    capture_section(ui, CapTarget::Memo(id), actions);
     if bx {
         if ui.button(tr("들어 있는 폴더 열기")).clicked() {
             actions.push(Action::ShowFolder(capture_dir().to_string_lossy().into()));
@@ -7198,6 +7133,7 @@ fn base64(data: &[u8]) -> String {
 impl MemoApp {
     /// Every frame: when a pending capture is due, grab the screen, and open the selection window for a rectangle
     fn capture_tick(&mut self, ctx: &egui::Context) {
+        self.capture_setup_window(ctx);
         if let Some(job) = &self.cap_job {
             let left = job.due.saturating_duration_since(Instant::now());
             if left.is_zero() {
@@ -7224,9 +7160,10 @@ impl MemoApp {
                     Err(e) => self.status = trf("화면 캡처 실패: {}", &[&e]),
                 }
             } else {
-                // Remaining time (only with a delay; a small window next to the mouse)
-                if job.delay > 0 {
-                    let secs = left.as_secs_f32().ceil() as u32;
+                // Remaining time (only with a delay; a small window next to the mouse).
+                // It closes a little early so that it is not in the picture itself
+                if job.delay > 0 && left.as_millis() > 400 {
+                    let secs = (left.as_secs_f32() - 0.4).ceil() as u32;
                     let pos = self.last_ptr.unwrap_or(egui::pos2(300.0, 300.0)) + Vec2::new(16.0, 16.0);
                     let b = egui::ViewportBuilder::default()
                         .with_title("capture countdown")
@@ -7374,7 +7311,10 @@ impl MemoApp {
 
     /// Put a captured image into a note: at the cursor of the note being edited, or in a new note when started from the board
     fn capture_done(&mut self, ctx: &egui::Context, target: CapTarget, img: image::RgbaImage, spec: CaptureSpec) {
-        self.db.settings.last_capture = Some(spec);
+        // A whole-screen capture keeps the last area for “last area”
+        if spec.region {
+            self.db.settings.last_capture = Some(spec);
+        }
         // Also put it on the clipboard (to paste straight into other apps)
         let copied = clip_copy_image(&img);
         match self.place_capture(ctx, target, "img", "png", |to| img.save(to).map_err(|e| e.to_string())) {
@@ -7432,19 +7372,14 @@ fn paint_tag(pt: &egui::Painter, r: egui::Rect, fill: Color32, hot: bool, text: 
 
 // ---- GIF recording: settings → (region selection) → recording (small indicator window, stop button) → into the note
 impl MemoApp {
-    /// Recording settings: region, frames per second, length, start delay
-    fn gif_setup_window(&mut self, ctx: &egui::Context) {
-        let Some(target) = self.gif_setup else { return };
-        let mut spec = self.db.settings.gif;
-        let mut delay = self.db.settings.capture_delay;
-        let mut close = false;
-        let mut start = false;
-        let size = self.fitted("gif_setup", [GIF_SETUP_W, 240.0]);
-        let pos = self.dialog_pos(ctx, "gifpos", size);
-        let title = tr("화면 녹화").to_string();
-        let mp4_ok = crate::videorec::available();
+    /// Small settings window for capture and recording next to the mouse: fitted to its content, at least min_h tall
+    /// (an open list cannot leave the window). Sets close when it was closed with Esc or ✕, or by the content
+    #[allow(clippy::too_many_arguments)]
+    fn setup_window(&mut self, ctx: &egui::Context, key: &str, pos_key: &str, title: &str, min_h: f32, close: &mut bool, mut add: impl FnMut(&mut egui::Ui, &mut bool)) {
+        let size = self.fitted(key, [GIF_SETUP_W, min_h]);
+        let pos = self.dialog_pos(ctx, pos_key, size);
         let b = egui::ViewportBuilder::default()
-            .with_title(title.clone())
+            .with_title(title)
             .with_decorations(false)
             .with_taskbar(false)
             .with_resizable(false)
@@ -7452,66 +7387,22 @@ impl MemoApp {
             .with_inner_size(size)
             .with_window_level(egui::WindowLevel::AlwaysOnTop);
         let mut want = size;
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("gif_setup"), b, |ui, _| {
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(key), b, |ui, _| {
             let vctx = ui.ctx().clone();
             // If a list is open, Esc closes only that list
             // (egui closes the list as soon as Esc arrives, so check whether it was open last frame)
-            let list_open = Id::new("gif_list_open");
+            let list_open = Id::new("setup_list_open");
             let was_open = vctx.data(|d| d.get_temp::<bool>(list_open)).unwrap_or(false);
             if vctx.input(|i| i.viewport().close_requested()) || (vctx.input(|i| i.key_pressed(egui::Key::Escape)) && !was_open) {
-                close = true;
+                *close = true;
             }
             let wbg = ui.visuals().window_fill;
-            if crate::chrome::title_bar(ui, Id::new("gif_setup"), &title, darker(wbg, 0.94), Color32::from_gray(40)) {
-                close = true;
+            if crate::chrome::title_bar(ui, Id::new(key), title, darker(wbg, 0.94), Color32::from_gray(40)) {
+                *close = true;
             }
             egui::CentralPanel::default().show(ui, |ui| {
                 want = crate::chrome::fit_body(ui, GIF_SETUP_W, crate::chrome::TITLE_H, |ui| {
-                    egui::Grid::new("gifgrid").num_columns(2).spacing([14.0, 10.0]).show(ui, |ui| {
-                        ui.label(tr("형식"));
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 3.0;
-                            ui.selectable_value(&mut spec.mp4, false, "GIF");
-                            let r = ui.add_enabled_ui(mp4_ok, |ui| ui.selectable_value(&mut spec.mp4, true, "MP4 (H.264)")).response;
-                            if !mp4_ok {
-                                r.on_disabled_hover_text(tr("Linux 에서는 ffmpeg 가 설치되어 있어야 MP4 로 녹화할 수 있습니다."));
-                            }
-                        });
-                        ui.end_row();
-                        let mp4_on = spec.mp4 && mp4_ok;
-                        if !mp4_on && spec.fps > 20 {
-                            spec.fps = 20;
-                        }
-                        ui.label(tr("영역"));
-                        let last = match spec.last_rect {
-                            Some(r) => trf("직전 영역 ({} × {})", &[&r[2], &r[3]]),
-                            None => tr("직전 영역").to_string(),
-                        };
-                        let areas = [(0u8, tr("화면 전체").to_string(), true), (1, tr("사각 영역 고르기").to_string(), true), (3, tr("창 고르기").to_string(), true), (2, last, spec.last_rect.is_some())];
-                        pick_list(ui, "gif_area", &mut spec.area, &areas);
-                        ui.end_row();
-                        ui.label(tr("초당 장수"));
-                        let rates: &[u32] = if mp4_on { &[5, 8, 10, 15, 20, 24, 25, 30] } else { &[5, 8, 10, 15, 20] };
-                        pick_list(ui, "gif_fps", &mut spec.fps, &rates.iter().map(|f| (*f, f.to_string(), true)).collect::<Vec<_>>());
-                        ui.end_row();
-                        ui.label(tr("길이"));
-                        pick_list(ui, "gif_secs", &mut spec.secs, &[3u32, 5, 10, 15, 30].map(|t| (t, trf("{}초", &[&t]), true)));
-                        ui.end_row();
-                        ui.label(tr("시작 지연"));
-                        pick_list(ui, "gif_delay", &mut delay, &[0u32, 1, 3, 5].map(|d| (d, if d == 0 { tr("바로").to_string() } else { trf("{}초", &[&d]) }, true)));
-                        ui.end_row();
-                    });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button(RichText::new(tr("● 녹화 시작")).color(Color32::from_rgb(150, 60, 60))).clicked() {
-                            start = true;
-                        }
-                        if ui.button(tr("취소")).clicked() {
-                            close = true;
-                        }
-                    });
-                    let note = if spec.mp4 && mp4_ok { tr("긴 쪽 최대 1920px로 줄여 저장") } else { tr("긴 쪽 최대 960px로 줄여 저장") };
-                    ui.label(RichText::new(note).small().weak());
+                    add(ui, close);
                 });
             });
             let full = ui.ctx().content_rect();
@@ -7519,9 +7410,110 @@ impl MemoApp {
             let now_open = vctx.any_popup_open();
             vctx.data_mut(|d| d.insert_temp(list_open, now_open));
         });
+        want.y = want.y.max(min_h);
+        self.fit_to(ctx, key, want);
+    }
+
+    /// Screen capture settings: area and start delay
+    fn capture_setup_window(&mut self, ctx: &egui::Context) {
+        let Some(target) = self.cap_setup else { return };
+        let last = self.db.settings.last_capture.filter(|c| c.region).map(|c| c.rect);
+        let mut area = self.db.settings.capture_area;
+        if area == 2 && last.is_none() {
+            area = 1;
+        }
+        let mut delay = self.db.settings.capture_delay;
+        let mut close = false;
+        let mut start = false;
+        self.setup_window(ctx, "cap_setup", "cappos", tr("화면 캡처"), 180.0, &mut close, |ui, close| {
+            egui::Grid::new("capgrid").num_columns(2).spacing([14.0, 10.0]).show(ui, |ui| {
+                ui.label(tr("영역"));
+                pick_list(ui, "cap_area", &mut area, &area_items(last));
+                ui.end_row();
+                ui.label(tr("시작 지연"));
+                delay_list(ui, "cap_delay", &mut delay);
+                ui.end_row();
+            });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button(tr("📷 캡처 시작")).clicked() {
+                    start = true;
+                }
+                if ui.button(tr("취소")).clicked() {
+                    *close = true;
+                }
+            });
+            ui.label(RichText::new(tr("클립보드에도 복사됩니다")).small().weak());
+        });
+        if area != self.db.settings.capture_area || delay != self.db.settings.capture_delay {
+            self.db.settings.capture_area = area;
+            self.db.settings.capture_delay = delay;
+            self.touch();
+        }
+        if start {
+            // The extra time lets this window and the boards disappear first
+            let due = Instant::now() + std::time::Duration::from_millis(400 + delay as u64 * 1000);
+            let repeat = if area == 2 { last } else { None };
+            self.cap_job = Some(CaptureJob { target, region: area == 1, window: area == 3, repeat, due, delay, gif: false });
+            ctx.request_repaint();
+        }
+        if start || close {
+            self.cap_setup = None;
+            self.forget("cappos", "cap_setup");
+        }
+    }
+
+    /// Recording settings: region, frames per second, length, start delay
+    fn gif_setup_window(&mut self, ctx: &egui::Context) {
+        let Some(target) = self.gif_setup else { return };
+        let mut spec = self.db.settings.gif;
+        let mut delay = self.db.settings.capture_delay;
+        let mut close = false;
+        let mut start = false;
+        let mp4_ok = crate::videorec::available();
         // Tall enough to show the longest list (8 frame rates) when opened
-        want.y = want.y.max(240.0);
-        self.fit_to(ctx, "gif_setup", want);
+        self.setup_window(ctx, "gif_setup", "gifpos", tr("화면 녹화"), 240.0, &mut close, |ui, close| {
+            egui::Grid::new("gifgrid").num_columns(2).spacing([14.0, 10.0]).show(ui, |ui| {
+                ui.label(tr("형식"));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 3.0;
+                    ui.selectable_value(&mut spec.mp4, false, "GIF");
+                    let r = ui.add_enabled_ui(mp4_ok, |ui| ui.selectable_value(&mut spec.mp4, true, "MP4 (H.264)")).response;
+                    if !mp4_ok {
+                        r.on_disabled_hover_text(tr("Linux 에서는 ffmpeg 가 설치되어 있어야 MP4 로 녹화할 수 있습니다."));
+                    }
+                });
+                ui.end_row();
+                let mp4_on = spec.mp4 && mp4_ok;
+                if !mp4_on && spec.fps > 20 {
+                    spec.fps = 20;
+                }
+                ui.label(tr("영역"));
+                pick_list(ui, "gif_area", &mut spec.area, &area_items(spec.last_rect));
+                ui.end_row();
+                ui.label(tr("초당 장수"));
+                let rates: &[u32] = if mp4_on { &[5, 8, 10, 15, 20, 24, 25, 30] } else { &[5, 8, 10, 15, 20] };
+                pick_list(ui, "gif_fps", &mut spec.fps, &rates.iter().map(|f| (*f, f.to_string(), true)).collect::<Vec<_>>());
+                ui.end_row();
+                ui.label(tr("길이"));
+                pick_list(ui, "gif_secs", &mut spec.secs, &[3u32, 5, 10, 15, 30].map(|t| (t, trf("{}초", &[&t]), true)));
+                ui.end_row();
+                ui.label(tr("시작 지연"));
+                delay_list(ui, "gif_delay", &mut delay);
+                ui.end_row();
+            });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button(RichText::new(tr("● 녹화 시작")).color(Color32::from_rgb(150, 60, 60))).clicked() {
+                    start = true;
+                }
+                if ui.button(tr("취소")).clicked() {
+                    *close = true;
+                }
+            });
+            let note = if spec.mp4 && mp4_ok { tr("긴 쪽 최대 1920px로 줄여 저장") } else { tr("긴 쪽 최대 960px로 줄여 저장") };
+            ui.label(RichText::new(note).small().weak());
+        });
         if spec != self.db.settings.gif || delay != self.db.settings.capture_delay {
             if spec.area == 2 && spec.last_rect.is_none() {
                 spec.area = 1;

@@ -290,9 +290,12 @@ pub struct Settings {
     /// Snap board windows magnetically to screen edges and other boards when moving
     #[serde(default = "yes")]
     pub snap: bool,
-    /// Last screen capture (for repeating)
+    /// Last captured area (for capturing it again)
     #[serde(default)]
     pub last_capture: Option<CaptureSpec>,
+    /// Screen capture area: 0 = whole screen, 1 = pick a rectangle, 2 = last area, 3 = pick a window
+    #[serde(default = "one")]
+    pub capture_area: u8,
     /// Screen capture delay (seconds)
     #[serde(default)]
     pub capture_delay: u32,
@@ -340,6 +343,10 @@ pub struct CaptureSpec {
     pub delay: u32,
 }
 
+fn one() -> u8 {
+    1
+}
+
 /// Language of data files written before the language setting existed (the app was Korean only then).
 /// New users start in English, see Settings::default
 fn default_lang() -> String {
@@ -367,6 +374,7 @@ impl Default for Settings {
             lang: "en".into(),
             snap: true,
             last_capture: None,
+            capture_area: 1,
             capture_delay: 0,
             gif: GifSpec::default(),
             default_font: 0,

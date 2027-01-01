@@ -254,6 +254,15 @@ fn windows_in(lang: &str) -> Vec<String> {
             app.gif_setup = Some(CapTarget::NewIn(p));
             a.check(&format!("recording settings mp4={mp4}"), false, None, |c| app.gif_setup_window(c));
         }
+        for last in [false, true] {
+            let (mut app, p, _) = app(&ctx);
+            if last {
+                app.db.settings.last_capture = Some(CaptureSpec { region: true, rect: [0, 0, 3840, 2160], delay: 0 });
+                app.db.settings.capture_area = 2;
+            }
+            app.cap_setup = Some(CapTarget::NewIn(p));
+            a.check(&format!("capture settings last={last}"), false, None, |c| app.capture_setup_window(c));
+        }
         {
             let (mut app, p, _) = app(&ctx);
             let now = Instant::now();

@@ -43,7 +43,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         title: "Chụp màn hình",
         items: &[
-            "Menu chuột phải › Chụp toàn màn hình / Chụp vùng chọn / Chụp cửa sổ (nhấp vào cửa sổ) / Chụp lại như lần trước. Độ trễ: ngay, 1, 3, 5 hoặc 10 giây. Các bảng tạm ẩn trong lúc chụp. Khi ghi một vùng hoặc cửa sổ, bạn chọn trước rồi mới đếm ngược.",
+            "Menu chuột phải › 📷 Chụp màn hình…: chọn vùng (toàn màn hình, hình chữ nhật, cửa sổ được nhấp hoặc vùng lần trước) và độ trễ (ngay, 1, 3, 5 hoặc 10 giây) rồi bắt đầu. Lựa chọn được giữ cho lần sau. Các bảng tạm ẩn trong lúc chụp. Khi ghi một vùng hoặc cửa sổ, bạn chọn trước rồi mới đếm ngược.",
             "Ảnh chụp và GIF được gom vào một ghi chú ‘Ảnh chụp’ duy nhất của mỗi bảng. Nếu chụp khi đang sửa, ảnh cũng được chèn tại con trỏ của ghi chú đó (xóa ở một nơi thì mất ở cả hai). Ảnh chụp hiện hình thu nhỏ cạnh nhau: nhấp để hiện tệp trong thư mục (nếu cửa sổ Explorer đó đang mở thì đưa lên trước), nhấp đúp để mở tệp. Nhấp chuột phải › ‘Xóa tất cả’ xóa cả tệp. Tệp nằm trong attachments/capture của thư mục dữ liệu, tên bắt đầu bằng img1_, gif1_ hoặc vid1_. Không thể xóa ghi chú Ảnh chụp và nó bị ẩn khi trống. Ảnh chụp cũng được chép vào bảng nhớ tạm.",
             "🎞 Ghi màn hình…: chọn định dạng (GIF hoặc MP4), vùng (toàn màn hình, hình chữ nhật, vùng lần trước), số khung hình mỗi giây và thời lượng rồi bắt đầu. ■ trong ô ghi nhỏ để dừng sớm. MP4 dùng bộ mã hóa H.264 có sẵn của Windows; trên Linux cần cài ffmpeg.",
             "Khi đang chọn vùng, Esc hoặc nhấp chuột phải = hủy.",

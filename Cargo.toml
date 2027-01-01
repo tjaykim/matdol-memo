@@ -1,6 +1,6 @@
 [package]
 name = "matdol-memo"
-version = "0.36.3"
+version = "0.36.4"
 edition = "2021"
 license = "MIT"
 description = "Light sticky notes for Windows and Linux that live in the system tray and link into flows"

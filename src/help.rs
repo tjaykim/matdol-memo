@@ -80,7 +80,7 @@ const KO: &[Section] = &[
     Section {
         title: "화면 캡처",
         items: &[
-            "우클릭 메뉴 › 화면 전체 캡처 / 사각 영역 캡처 / 창 캡처 (누른 창을 찍음) / 직전 캡처 반복. 지연: 바로·1·3·5·10초. 찍는 동안 메모판은 잠시 숨습니다. 녹화에서 사각 영역이나 창을 고르면, 먼저 고른 뒤 지연 시간을 셉니다.",
+            "우클릭 메뉴 › 📷 화면 캡처…: 영역(화면 전체 · 사각 영역 · 창(누른 창을 찍음) · 직전 영역)과 시작 지연(바로·1·3·5·10초)을 정하고 시작. 고른 값은 다음에도 그대로 남습니다. 찍는 동안 메모판은 잠시 숨습니다. 녹화에서 사각 영역이나 창을 고르면, 먼저 고른 뒤 지연 시간을 셉니다.",
             "찍은 그림과 GIF 는 메모판마다 하나인 ‘캡처 모음’ 메모에 모입니다. 편집 중에 찍으면 그 메모의 커서 자리에도 같은 그림이 들어갑니다 (한쪽에서 지우면 양쪽에서 지워짐). 캡처 모음에는 썸네일이 가로로 나란히 보입니다. 누르면 파일 탐색기에서 그 폴더가 열리고(이미 열려 있으면 그 창이 앞으로), 더블클릭하면 파일이 열립니다. 우클릭 › ‘모두 지우기’는 파일까지 모두 지웁니다. 파일은 저장 폴더의 attachments/capture 에 img1_·gif1_·vid1_ 로 시작하는 이름으로 있습니다. 캡처 모음은 지울 수 없고, 캡처가 없으면 보이지 않습니다. 찍은 그림은 클립보드에도 복사됩니다.",
             "영역 고르기 중 Esc 나 우클릭 = 취소.",
             "🎞 화면 녹화…: 형식(GIF·MP4), 영역(전체·사각·직전), 초당 장수, 길이를 정하고 시작. 녹화 중 작은 표시 창의 ■ 로 일찍 멈출 수 있습니다. MP4 는 Windows 에 들어 있는 H.264 인코더를 쓰고, Linux 에서는 설치된 ffmpeg 가 있을 때 쓸 수 있습니다.",
@@ -139,7 +139,7 @@ const EN: &[Section] = &[
     Section {
         title: "Screen capture",
         items: &[
-            "Right-click menu › Capture full screen / Capture area / Capture window (click a window) / Repeat last capture. Delay: now, 1, 3, 5 or 10 s. Boards hide while the screen is captured. When recording an area or window, you pick it first and then the delay counts down.",
+            "Right-click menu › 📷 Capture screen…: choose the area (whole screen, rectangle, a window you click, or the last area) and the start delay (now, 1, 3, 5 or 10 s), then start. Your choices are kept for next time. Boards hide while the screen is captured. When recording an area or window, you pick it first and then the delay counts down.",
             "Captures and GIFs collect in one ‘Captures’ memo per board. Taken while editing, the picture also goes in at the cursor of that memo (deleting it in one place removes it from both). Captures shows thumbnails side by side: click one to show it in its folder (an Explorer window already open there comes to the front), double-click to open the file. Right-click › ‘Delete all’ deletes the files too. Files are in attachments/capture in the data folder, with names starting img1_, gif1_ or vid1_. The Captures memo cannot be deleted and is hidden while empty. Captures are also copied to the clipboard.",
             "🎞 Record screen…: choose the format (GIF or MP4), area (whole screen, rectangle, last area), frames per second and length, then start. ■ in the small recording box stops early. MP4 uses the H.264 encoder built into Windows; on Linux it works when ffmpeg is installed.",
             "While selecting a region, Esc or right-click cancels.",
@@ -198,7 +198,7 @@ const JA: &[Section] = &[
     Section {
         title: "画面キャプチャ",
         items: &[
-            "右クリックメニュー › 全画面をキャプチャ / 範囲をキャプチャ / ウィンドウをキャプチャ (クリックしたウィンドウ) / 前回のキャプチャを繰り返す。待ち時間: すぐ・1・3・5・10 秒。撮影中はボードが一時的に隠れます。録画で範囲やウィンドウを選ぶときは、先に選んでから待ち時間を数えます。",
+            "右クリックメニュー › 📷 画面をキャプチャ…: 範囲 (全体・四角形・クリックしたウィンドウ・前回) と開始までの待ち (すぐ・1・3・5・10 秒) を決めて開始。選んだ内容は次回も残ります。撮影中はボードが一時的に隠れます。録画で範囲やウィンドウを選ぶときは、先に選んでから待ち時間を数えます。",
             "撮った画像と GIF はボードごとに 1 つの「キャプチャ集」メモに集まります。編集中に撮ると、そのメモのカーソル位置にも同じ画像が入ります (片方で削除すると両方から消えます)。キャプチャ集にはサムネイルが横に並びます。クリックするとエクスプローラーでそのフォルダーを表示し (すでに開いていればそのウィンドウを前面に)、ダブルクリックでファイルを開きます。右クリック ›「すべて削除」はファイルも削除します。ファイルは保存フォルダーの attachments/capture に img1_・gif1_・vid1_ で始まる名前で入ります。キャプチャ集は削除できず、キャプチャがないときは表示されません。撮った画像はクリップボードにもコピーされます。",
             "範囲を選んでいる間、Esc か右クリック = 取り消し。",
             "🎞 画面を録画…: 形式 (GIF・MP4)、範囲 (全体・四角形・前回)、1 秒あたりのコマ数、長さを決めて開始。録画中は小さな表示の ■ で早めに止められます。MP4 は Windows 内蔵の H.264 エンコーダーを使い、Linux では ffmpeg がインストールされていれば使えます。",
@@ -257,7 +257,7 @@ const ZH: &[Section] = &[
     Section {
         title: "截图",
         items: &[
-            "右键菜单 › 全屏截图 / 区域截图 / 窗口截图 (点击窗口) / 重复上次截图。延迟: 立即、1、3、5、10 秒。截图时便签板会暂时隐藏。录制时选择区域或窗口,会先选择再开始倒计时。",
+            "右键菜单 › 📷 屏幕截图…: 选择区域 (整个屏幕、矩形、点击的窗口、上次区域) 和开始前等待 (立即、1、3、5、10 秒) 后开始。所选设置下次仍保留。截图时便签板会暂时隐藏。录制时选择区域或窗口,会先选择再开始倒计时。",
             "截图和 GIF 都集中在每个便签板唯一的“截图集”便签中。编辑时截图,同一张图片也会放在该便签的光标处 (在一处删除,两处都会删除)。截图集以缩略图横向排列。单击在资源管理器中显示所在文件夹 (已打开则将该窗口置前),双击打开文件。右键 ›“全部删除”会连文件一起删除。文件保存在数据文件夹的 attachments/capture 中,文件名以 img1_、gif1_、vid1_ 开头。截图集不能删除,没有截图时不显示。截图也会复制到剪贴板。",
             "选择区域时按 Esc 或右键 = 取消。",
             "🎞 录制屏幕…: 选择格式 (GIF、MP4)、区域 (全屏、矩形、上次)、每秒帧数和时长后开始。录制中可用小提示窗口的 ■ 提前停止。MP4 使用 Windows 内置的 H.264 编码器;在 Linux 上需安装 ffmpeg。",
@@ -316,7 +316,7 @@ const ES: &[Section] = &[
     Section {
         title: "Captura de pantalla",
         items: &[
-            "Menú contextual › Capturar pantalla completa / Capturar zona / Capturar ventana (haz clic en una ventana) / Repetir la última captura. Retardo: ya, 1, 3, 5 o 10 s. Los tableros se ocultan mientras se captura. Al grabar una zona o ventana, primero la eliges y luego corre el retardo.",
+            "Menú contextual › 📷 Capturar pantalla…: elige la zona (pantalla completa, rectángulo, la ventana en la que hagas clic o la última zona) y la espera (ya, 1, 3, 5 o 10 s), y empieza. Lo elegido se conserva para la próxima vez. Los tableros se ocultan mientras se captura. Al grabar una zona o ventana, primero la eliges y luego corre el retardo.",
             "Las capturas y los GIF se reúnen en una nota ‘Capturas’ por tablero. Si capturas al editar, la imagen también entra en el cursor de esa nota (al borrarla en un sitio desaparece de ambos). Capturas muestra miniaturas en fila: un clic muestra su carpeta en el Explorador (si ya está abierta, trae esa ventana al frente); doble clic abre el archivo. Clic derecho › ‘Eliminar todo’ borra también los archivos. Están en attachments/capture, dentro de la carpeta de datos, con nombres que empiezan por img1_, gif1_ o vid1_. La nota Capturas no se puede borrar y se oculta mientras está vacía. Las capturas también se copian al portapapeles.",
             "🎞 Grabar pantalla…: elige el formato (GIF o MP4), la zona (pantalla completa, rectángulo, última zona), fotogramas por segundo y duración, y empieza. ■ en el cuadro de grabación detiene antes. MP4 usa el codificador H.264 incluido en Windows; en Linux funciona si ffmpeg está instalado.",
             "Al elegir una zona, Esc o clic derecho cancela.",
