@@ -12,13 +12,13 @@ Written in Rust with [egui](https://github.com/emilk/egui). One small executable
 
 ## Download
 
-The installers are in the [download](https://github.com/tjaykim/matdol-memo/tree/main/download) folder. Current version: 0.36.2.
+The installers are in the [download](https://github.com/tjaykim/matdol-memo/tree/main/download) folder. Current version: 0.36.3.
 Neither one needs administrator rights.
 
 | System | File |
 | --- | --- |
-| Windows 10 / 11 (64-bit) | [matdol-memo-0.36.2-windows-setup.exe](https://github.com/tjaykim/matdol-memo/raw/main/download/matdol-memo-0.36.2-windows-setup.exe) |
-| Linux (x86-64, glibc 2.31 or newer, GTK 3) | [matdol-memo-0.36.2-linux-install.sh](https://github.com/tjaykim/matdol-memo/raw/main/download/matdol-memo-0.36.2-linux-install.sh) |
+| Windows 10 / 11 (64-bit) | [matdol-memo-0.36.3-windows-setup.exe](https://github.com/tjaykim/matdol-memo/raw/main/download/matdol-memo-0.36.3-windows-setup.exe) |
+| Linux (x86-64, glibc 2.31 or newer, GTK 3) | [matdol-memo-0.36.3-linux-install.sh](https://github.com/tjaykim/matdol-memo/raw/main/download/matdol-memo-0.36.3-linux-install.sh) |
 | macOS | No installer. See [Building on macOS](#macos-experimental). |
 
 ### Windows
@@ -32,14 +32,14 @@ To uninstall, use *Settings > Apps > matdol memo*. You are asked whether to dele
 ### Linux
 
 ```sh
-sh matdol-memo-0.36.2-linux-install.sh
+sh matdol-memo-0.36.3-linux-install.sh
 ```
 
 Run it as your normal user, without `sudo`. It installs to `~/.local/lib/matdol-memo` and adds a menu entry.
 To install without questions:
 
 ```sh
-sh matdol-memo-0.36.2-linux-install.sh --lang en --autostart no
+sh matdol-memo-0.36.3-linux-install.sh --lang en --autostart no
 ```
 
 To uninstall: `sh ~/.local/lib/matdol-memo/uninstall.sh`

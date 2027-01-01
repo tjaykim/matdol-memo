@@ -303,6 +303,111 @@ pub fn to_plain(text: &str) -> String {
         .replace(CONT, "")
 }
 
+/// Whether any line of a note is a list item (bullet, number or checkbox)
+pub fn has_list(text: &str) -> bool {
+    text.split('\n').any(|l| parse_item(l).2 != Kind::None)
+}
+
+/// Like `parse`, but an item with no text and no space after the marker ("•") also counts
+fn parse_item(line: &str) -> (usize, usize, Kind) {
+    let l: Vec<char> = line.chars().collect();
+    let r = parse(&l);
+    if r.2 == Kind::None && l.last().is_some_and(|c| BULLETS.contains(c) || is_todo(*c)) {
+        let (ind, _, k) = parse(&[&l[..], &[' ']].concat());
+        return (ind, 1, k);
+    }
+    r
+}
+
+/// HTML for pasting into rich text boxes (the prompt boxes of Claude and ChatGPT, mail, Word):
+/// bullets and numbers become real (nested) lists, every other line a paragraph.
+/// Checkboxes stay as ☐ / ✓ characters, because most boxes have no checklist of their own
+pub fn to_html(text: &str) -> String {
+    // Extra spaces are kept with white-space instead of no-break spaces, so the pasted text stays clean
+    fn open(tag: &str, t: &str) -> String {
+        let keep = t.starts_with(' ') || t.ends_with(' ') || t.contains("  ") || t.contains('\t');
+        let style = match (tag == "p", keep) {
+            (true, true) => " style=\"margin:0;white-space:pre-wrap\"",
+            (true, false) => " style=\"margin:0\"",
+            (false, true) => " style=\"white-space:pre-wrap\"",
+            (false, false) => "",
+        };
+        format!("<{tag}{style}>")
+    }
+    fn esc(t: &str) -> String {
+        t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    }
+    fn close_list(out: &mut String, tag: &str) {
+        out.push_str("</li></");
+        out.push_str(tag);
+        out.push('>');
+    }
+
+    // Join continuation lines (Shift+Enter) to the line they belong to
+    let mut blocks: Vec<Vec<&str>> = vec![];
+    for l in text.split('\n') {
+        match (l.strip_prefix(CONT), blocks.last_mut()) {
+            (Some(rest), Some(b)) => b.push(rest),
+            (Some(rest), None) => blocks.push(vec![rest]),
+            // Old-style continuation: indented text right below an item
+            (None, Some(b)) if l.starts_with(' ') && !l.trim().is_empty() && parse_item(l).2 == Kind::None && parse_item(b[0]).2 != Kind::None => b.push(l.trim_start()),
+            _ => blocks.push(vec![l]),
+        }
+    }
+    let mut out = String::new();
+    // Open lists: (indent, tag). The last <li> of each is still open
+    let mut stack: Vec<(usize, &str)> = vec![];
+    for b in &blocks {
+        let (ind, ml, kind) = parse_item(b[0]);
+        let first: String = b[0].chars().skip(if kind == Kind::None { 0 } else { ind + ml }).collect();
+        let mut lines = vec![first];
+        lines.extend(b[1..].iter().map(|x| x.to_string()));
+        let marker: String = b[0].chars().skip(ind).take(ml).collect();
+        if kind == Kind::Todo {
+            lines[0] = format!("{} {}", if marker.starts_with(TODO_DONE) { '✓' } else { TODO_OPEN }, lines[0]);
+        }
+        let raw = lines.join("\n");
+        let body = lines.iter().map(|x| esc(&x.replace(CONT, ""))).collect::<Vec<_>>().join("<br>");
+
+        while stack.last().is_some_and(|x| kind == Kind::None || x.0 > ind) {
+            let (_, tag) = stack.pop().unwrap();
+            close_list(&mut out, tag);
+        }
+        // A checkbox is a list item only inside a bullet or numbered list
+        if kind == Kind::None || kind == Kind::Todo && !stack.iter().any(|x| x.0 < ind) {
+            while let Some((_, tag)) = stack.pop() {
+                close_list(&mut out, tag);
+            }
+            let lead = if kind == Kind::Todo { " ".repeat(ind) } else { String::new() };
+            out.push_str(&open("p", &format!("{lead}{raw}")));
+            out.push_str(&lead);
+            // An empty paragraph needs a <br> to keep its height
+            out.push_str(if raw.is_empty() { "<br>" } else { &body });
+            out.push_str("</p>");
+            continue;
+        }
+        let tag = if kind == Kind::Number { "ol" } else { "ul" };
+        match stack.last() {
+            Some((i, t)) if *i == ind && *t == tag => out.push_str("</li>"),
+            top => {
+                if top.is_some_and(|x| x.0 == ind) {
+                    let (_, t) = stack.pop().unwrap();
+                    close_list(&mut out, t);
+                }
+                let n = marker.trim_end().trim_end_matches('.').parse::<u32>().unwrap_or(1);
+                out.push_str(&if kind == Kind::Number && n != 1 { format!("<ol start=\"{n}\">") } else { format!("<{tag}>") });
+                stack.push((ind, tag));
+            }
+        }
+        out.push_str(&open("li", &raw));
+        out.push_str(&body);
+    }
+    while let Some((_, tag)) = stack.pop() {
+        close_list(&mut out, tag);
+    }
+    out
+}
+
 /// Prefix used to indent a continuation line (for layout): e.g. "  • " of the item above
 pub fn cont_prefix(text_before: &str) -> String {
     let lines: Vec<&str> = text_before.split('\n').collect();
@@ -609,6 +714,24 @@ mod tests {
         assert_eq!(to_plain("• a\n  – b\n☐ c\n☑ d"), "- a\n  - b\n☐ c\n✓ d");
         assert_eq!(from_plain("- a\n  - b\n✓ d"), "• a\n  – b\n☑ d");
         assert_eq!(to_markdown_line("☑ d"), "- [x] d");
+    }
+
+    #[test]
+    fn html_lists() {
+        assert!(!has_list("그냥 글\n- 직접 친 줄"));
+        assert!(has_list("a\n  – b"));
+        assert_eq!(
+            to_html("제목\n• a\n  – b\n  – c\n• d <x>\n\n끝"),
+            "<p style=\"margin:0\">제목</p><ul><li>a<ul><li>b</li><li>c</li></ul></li><li>d &lt;x&gt;</li></ul><p style=\"margin:0\"><br></p><p style=\"margin:0\">끝</p>"
+        );
+        // Shift+Enter stays within the item; numbers keep their start; a list of another kind starts anew
+        assert_eq!(to_html("3. a\n\u{2063}b\n4. c\n• d"), "<ol start=\"3\"><li>a<br>b</li><li>c</li></ol><ul><li>d</li></ul>");
+        assert_eq!(to_html("• a\n  b\nc"), "<ul><li>a<br>b</li></ul><p style=\"margin:0\">c</p>");
+        // A selection that starts inside a deeper level, and an item with no text
+        assert_eq!(to_html("    · a\n  – b\n•"), "<ul><li>a</li></ul><ul><li>b</li></ul><ul><li></li></ul>");
+        // Checkboxes: characters on their own, items inside a list
+        assert_eq!(to_html("☐ a\n☑ b"), "<p style=\"margin:0\">☐ a</p><p style=\"margin:0\">✓ b</p>");
+        assert_eq!(to_html("• a\n  ☐ b\n  ☑ c\n• d"), "<ul><li>a<ul><li>☐ b</li><li>✓ c</li></ul></li><li>d</li></ul>");
     }
 
     #[test]

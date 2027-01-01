@@ -157,6 +157,11 @@ pub struct Memo {
 }
 
 impl Memo {
+    /// Nothing written and nothing attached (a lone list marker does not count as text)
+    pub fn is_blank(&self) -> bool {
+        self.title.trim().is_empty() && self.attachments.is_empty() && self.body.lines().all(|l| crate::listedit::strip_marker(&format!("{l} ")).trim().is_empty())
+    }
+
     /// Default style of characters without their own (text color, size)
     /// Remove the image placeholder ![label] from the body (and adjust the styles)
     pub fn strip_image_tag(&mut self, label: &str) {
@@ -1543,6 +1548,19 @@ mod capture_tests {
         let (db, name) = latest_backup(&dir).unwrap();
         assert_eq!((db.next_id, name.as_str()), (8, "data-20260102.json"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn blank_notes() {
+        let mut db = Db::default();
+        let p = db.add_project("p");
+        let id = db.add_memo(p, None);
+        let m = db.memo_mut(id).unwrap();
+        for (title, body, blank) in [("", "", true), (" ", "\n  \n", true), ("", "•", true), ("", "• \n1. ", true), ("t", "", false), ("", "• a", false)] {
+            m.title = title.into();
+            m.body = body.into();
+            assert_eq!(m.is_blank(), blank, "{title:?} {body:?}");
+        }
     }
 
     #[test]

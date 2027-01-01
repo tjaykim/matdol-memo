@@ -34,6 +34,7 @@ enum TlUnit {
 }
 
 struct ClipHelper {
+    /// Text in note format, without the images
     text: String,
     images: Vec<(String, String)>,
     done: Vec<usize>,
@@ -2316,7 +2317,7 @@ impl MemoApp {
     /// Folded board: the first letter of each note title in a circle of the note's background color
     fn collapsed_dots(&self, ui: &mut egui::Ui, p: &Project, actions: &mut Vec<Action>) {
         let mut ids = self.db.shown_order(p.id);
-        ids.retain(|id| self.db.memo(*id).map(|m| m.visible).unwrap_or(false));
+        ids.retain(|id| self.db.memo(*id).map(|m| m.visible && !m.is_blank()).unwrap_or(false));
         let fit = (((ui.available_width() - 60.0) / 21.0).max(1.0)) as usize;
         let (shown, more) = if ids.len() > fit { (&ids[..fit.saturating_sub(1)], ids.len() - fit + 1) } else { (&ids[..], 0) };
         if more > 0 {
@@ -2330,7 +2331,9 @@ impl MemoApp {
                 fill = Color32::WHITE;
             }
             let locked = m.mode == ViewMode::Locked && !self.unlocked.contains(id);
-            let ch: String = if locked { "•".into() } else { Db::short_title(m).chars().next().map(|c| c.to_string()).unwrap_or_default() };
+            // A note with only an attachment has no first letter: '@', as attachments are quoted in text
+            let no_text = Db::short_title(m) == tr("(빈 메모)");
+            let ch: String = if locked { "•".into() } else if no_text { "@".into() } else { Db::short_title(m).chars().next().map(|c| c.to_string()).unwrap_or_default() };
             let fc = m.styles.first().map(|r| r.c).unwrap_or(m.base_style().0);
             let text_color = if m.capture_box { capbox::INK } else { c(TEXT_COLORS[(fc as usize).min(TEXT_COLORS.len() - 1)].1) };
             let (rect, resp) = ui.allocate_exact_size(Vec2::splat(19.0), Sense::click());
@@ -4764,8 +4767,7 @@ impl MemoApp {
     fn put_clipboard(&mut self, t: &str, from: Option<u64>) {
         let done = t.contains("![") && self.copy_rich(t, from);
         if !done {
-            let plain = listedit::to_plain(t);
-            let _ = with_clipboard(|cb| cb.set_text(plain));
+            clip_text(t);
         }
     }
 
@@ -4811,8 +4813,8 @@ impl MemoApp {
             }
         }
         // Text + images → HTML
-        // For text-only fields: plain text without image placeholders (collapse double spaces)
-        let plain = {
+        // For text-only fields: the text without image placeholders (collapse double spaces)
+        let text_only = {
             let mut t = String::new();
             let mut i = 0;
             for (a, b, _) in &toks {
@@ -4820,7 +4822,6 @@ impl MemoApp {
                 i = *b;
             }
             t.extend(chars[i..].iter());
-            let t = listedit::to_plain(&t);
             t.split('\n').map(|l| {
                 let lead = l.len() - l.trim_start().len();
                 let mut body = l[lead..].to_string();
@@ -4828,48 +4829,35 @@ impl MemoApp {
                     body = body.replace("  ", " ");
                 }
                 format!("{}{}", &l[..lead], body.trim_end())
-            }).collect::<Vec<_>>().join("\n").trim().to_string()
+            }).collect::<Vec<_>>().join("\n").trim_matches('\n').to_string()
         };
-        let mut html = String::from("<div style=\"font-family:sans-serif\">");
+        let plain = listedit::to_plain(&text_only).trim().to_string();
+        // Each image is one private-use character while the lists are built, then becomes an <img>
+        let mut marked = String::new();
         let mut i = 0;
-        let mut ti = 0;
-        let mut line = String::new();
-        let flush_line = |html: &mut String, line: &mut String| {
-            html.push_str(&listedit::to_plain(line).split('\n').map(html_escape).collect::<Vec<_>>().join("<br>"));
-            line.clear();
-        };
-        while i < chars.len() {
-            if ti < toks.len() && toks[ti].0 == i {
-                flush_line(&mut html, &mut line);
-                let (a, b, name) = &toks[ti];
-                if let Some(p) = path_of(name) {
-                    if let Ok(bytes) = std::fs::read(&p) {
-                        let ext = std::path::Path::new(&p).extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
-                        let mime = match ext.as_str() {
-                            "jpg" | "jpeg" => "image/jpeg",
-                            "gif" => "image/gif",
-                            "bmp" => "image/bmp",
-                            _ => "image/png",
-                        };
-                        html.push_str(&format!("<img alt=\"{}\" src=\"data:{mime};base64,{}\">", html_escape(name), base64(&bytes)));
-                    }
-                } else {
-                    html.push_str(&html_escape(&chars[*a..*b].iter().collect::<String>()));
-                }
-                i = *b;
-                ti += 1;
-                continue;
-            }
-            if chars[i] == '\n' {
-                flush_line(&mut html, &mut line);
-                html.push_str("<br>");
-            } else {
-                line.push(chars[i]);
-            }
-            i += 1;
+        for (k, (a, b, _)) in toks.iter().enumerate() {
+            marked.extend(chars[i..*a].iter());
+            marked.extend(char::from_u32(0xF0000 + k as u32));
+            i = *b;
         }
-        flush_line(&mut html, &mut line);
-        html.push_str("</div>");
+        marked.extend(chars[i..].iter());
+        let mut html = format!("<div style=\"font-family:sans-serif\">{}</div>", listedit::to_html(&marked));
+        for (k, (a, b, name)) in toks.iter().enumerate() {
+            let img = match path_of(name) {
+                Some(p) => std::fs::read(&p).map(|bytes| {
+                    let ext = std::path::Path::new(&p).extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
+                    let mime = match ext.as_str() {
+                        "jpg" | "jpeg" => "image/jpeg",
+                        "gif" => "image/gif",
+                        "bmp" => "image/bmp",
+                        _ => "image/png",
+                    };
+                    format!("<img alt=\"{}\" src=\"data:{mime};base64,{}\">", html_escape(name), base64(&bytes))
+                }).unwrap_or_default(),
+                None => html_escape(&chars[*a..*b].iter().collect::<String>()),
+            };
+            html = html.replace(char::from_u32(0xF0000 + k as u32).unwrap_or_default(), &img);
+        }
         #[cfg(windows)]
         {
             // Text + HTML + images (first image as PNG/DIB, and a file list if there are several) in one go
@@ -4885,9 +4873,8 @@ impl MemoApp {
             self.status = tr("그림까지 함께 복사했습니다.").into();
         }
         // Helper window for places that need text and images pasted separately (such as Claude's input box)
-        let text_only = plain.clone();
         let images: Vec<(String, String)> = toks.iter().filter_map(|t| path_of(&t.2).map(|p| (t.2.clone(), p))).collect();
-        if !text_only.is_empty() && !images.is_empty() {
+        if !plain.is_empty() && !images.is_empty() {
             self.clip_helper = Some(ClipHelper { text: text_only, images, done: vec![], at: Instant::now(), pos: self.last_ptr.unwrap_or(egui::pos2(200.0, 200.0)) + Vec2::new(12.0, 12.0), seq: self.clip_seq() });
         }
         true
@@ -4956,9 +4943,7 @@ impl MemoApp {
         }
         if let (Some(k), Some(h)) = (pick, self.clip_helper.as_mut()) {
             if k == 0 {
-                if let Ok(mut cb) = arboard::Clipboard::new() {
-                    let _ = cb.set_text(h.text.clone());
-                }
+                clip_text(&h.text);
             } else if let Some((_, p)) = h.images.get(k - 1) {
                 #[cfg(windows)]
                 {
@@ -5146,7 +5131,9 @@ impl eframe::App for MemoApp {
         // Text containing images was copied: rewrite it as HTML (with images) so other programs can receive them
         let copied: Vec<String> = self.sel_last.lock().map(|mut g| std::mem::take(&mut g.copied)).unwrap_or_default();
         for raw in copied {
-            let _ = self.copy_rich(&raw, None);
+            if !self.copy_rich(&raw, None) && listedit::has_list(&raw) {
+                clip_text(&raw);
+            }
         }
         if let Some(t) = self.copy_out.take() {
             self.put_clipboard(&t, None);
@@ -6566,6 +6553,17 @@ fn with_clipboard<R>(f: impl FnOnce(&mut arboard::Clipboard) -> R) -> Option<R> 
     g.as_mut().map(f)
 }
 
+/// Note text → clipboard. With lists, HTML goes along with the plain text,
+/// so rich text boxes (Claude, ChatGPT, mail, Word) receive real bullets and numbers
+fn clip_text(raw: &str) -> bool {
+    let plain = listedit::to_plain(raw);
+    with_clipboard(|cb| {
+        let rich = listedit::has_list(raw) && cb.set_html(listedit::to_html(raw), Some(plain.clone())).is_ok();
+        rich || cb.set_text(plain).is_ok()
+    })
+    .unwrap_or(false)
+}
+
 /// Image → clipboard (to paste into other apps)
 fn clip_copy_image(img: &image::RgbaImage) -> bool {
     with_clipboard(|cb| cb.set_image(arboard::ImageData { width: img.width() as usize, height: img.height() as usize, bytes: img.as_raw().clone().into() }).is_ok()).unwrap_or(false)
@@ -6750,6 +6748,13 @@ impl egui::plugin::Plugin for SelWatch {
         }
     }
     fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
+        // Text with lists: written here as text + HTML, and the plain-text command is dropped.
+        // Not on Wayland, where only egui's own clipboard is sure to reach other programs
+        let wayland = cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some();
+        output.platform_output.commands.retain(|c| match c {
+            egui::OutputCommand::CopyText(t) => wayland || t.contains("![") || !listedit::has_list(t) || !clip_text(t),
+            _ => true,
+        });
         // Copying to other programs: bullets → "- ", checkboxes → ☐ / ✓
         for c in output.platform_output.commands.iter_mut() {
             if let egui::OutputCommand::CopyText(t) = c {
