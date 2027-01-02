@@ -1,2 +1,2 @@
-b23c5a52a8e70889d469cf0786f6a3d9d40b96500a342e71bfa78d5e06396cc7  matdol-memo-0.36.4-linux-install.sh
-9c37a2c6ab011cfd7c83903d682bdde56708b6c0d27b55bcc030779ade0c5a85  matdol-memo-0.36.4-windows-setup.exe
+65cc941f405ff30c5fab677dc8a9b8920b8335ee75772baaf1a6e445553a5486  matdol-memo-0.36.5-linux-install.sh
+2fa4afee4d5c403d94f5f06706da894659c79111684ee427f662ada0a486a048  matdol-memo-0.36.5-windows-setup.exe

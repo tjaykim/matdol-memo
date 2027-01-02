@@ -1,6 +1,7 @@
 //! Per-note fonts. Uses fonts installed on the system (not embedded in the executable), loaded on first use.
 //! All font families are registered at startup (egui panics on unknown names);
 //! the actual font file is inserted at the front when a note using it is first shown.
+use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
 use eframe::egui::{self, FontFamily};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -177,22 +178,22 @@ pub fn ensure(ctx: &egui::Context, n: u8) {
         return; // Gothic = the default Korean font as is
     }
     let (reg, bold) = locate(n);
-    let mut fams_reg = vec![egui::epaint::text::InsertFontFamily { family: family(n, false), priority: egui::epaint::text::FontPriority::Highest }];
+    let mut fams_reg = vec![InsertFontFamily { family: family(n, false), priority: FontPriority::Highest }];
     if reg.is_some() {
         if bold.is_none() {
             // Fonts without a bold face (Batang etc.): bold uses the default bold font, with this font only for its missing glyphs
-            fams_reg.push(egui::epaint::text::InsertFontFamily { family: family(n, true), priority: egui::epaint::text::FontPriority::Lowest });
+            fams_reg.push(InsertFontFamily { family: family(n, true), priority: FontPriority::Lowest });
         }
         if let Some(fd) = load(&reg) {
-            ctx.add_font(egui::epaint::text::FontInsert { name: format!("font{n}"), data: fd, families: fams_reg });
+            ctx.add_font(FontInsert { name: format!("font{n}"), data: fd, families: fams_reg });
         }
     }
     if bold.is_some() {
         if let Some(fd) = load(&bold) {
-            ctx.add_font(egui::epaint::text::FontInsert {
+            ctx.add_font(FontInsert {
                 name: format!("font{n}b"),
                 data: fd,
-                families: vec![egui::epaint::text::InsertFontFamily { family: family(n, true), priority: egui::epaint::text::FontPriority::Highest }],
+                families: vec![InsertFontFamily { family: family(n, true), priority: FontPriority::Highest }],
             });
         }
     }
@@ -210,48 +211,89 @@ fn done_list(ctx: &egui::Context, what: &'static str, add: Option<&str>) -> Vec<
     })
 }
 
+/// Where the fonts of a language go: (regular font, bold font)
+fn lang_places(ui_first: bool, bold_first: bool, has_bold: bool) -> (Vec<InsertFontFamily>, Vec<InsertFontFamily>) {
+    let place = |family: FontFamily, first: bool| InsertFontFamily { family, priority: if first { FontPriority::Highest } else { FontPriority::Lowest } };
+    let bold_name = FontFamily::Name("bold".into());
+    let no_bold = bold_first && !has_bold;
+    let mut reg = vec![place(FontFamily::Proportional, ui_first), place(FontFamily::Monospace, false), place(bold_name.clone(), no_bold)];
+    let mut bold = vec![place(bold_name, true)];
+    for n in 0..FONT_CHOICES.len() as u8 {
+        reg.push(place(family(n, false), bold_first && n == 2));
+        reg.push(place(family(n, true), no_bold && n == 2));
+        bold.push(place(family(n, true), n == 2));
+    }
+    (reg, bold)
+}
+
+/// Put an already loaded font in its places
+fn put(defs: &mut egui::FontDefinitions, name: &str, places: Vec<InsertFontFamily>) {
+    for p in places {
+        let list = defs.families.entry(p.family).or_default();
+        list.retain(|n| n != name);
+        match p.priority {
+            FontPriority::Highest => list.insert(0, name.to_string()),
+            FontPriority::Lowest => list.push(name.to_string()),
+        }
+    }
+}
+
 /// Find and add fonts for the chosen UI language. Korean fonts lack its script (Thai, Hindi, Arabic, kana, simplified/traditional Han)
-/// or draw it differently (full-width Cyrillic, accented Vietnamese letters from another font). Otherwise added at the end as a fallback
+/// or draw it differently (full-width Cyrillic, accented Vietnamese letters from another font). Otherwise added at the end as a fallback.
+/// Fonts of the language used before become fallbacks, so that they no longer decide the look of the new one
 pub fn ensure_lang(ctx: &egui::Context, lang: &str) {
     // (font group, also first for UI text, also first for bold/gothic)
-    let (group, ui_first, bold_first) = match lang {
-        "ja" => ("ja", true, false),
-        "zh" => ("zh", true, false),
-        "zh-TW" => ("zh-TW", true, true),
-        "vi" => ("latin", true, true),
-        "th" => ("th", true, true),
-        "hi" => ("hi", true, true),
-        "ar" => ("ar", true, true),
+    let want = match lang {
+        "ja" => Some(("ja", true, false)),
+        "zh" => Some(("zh", true, false)),
+        "zh-TW" => Some(("zh-TW", true, true)),
+        "vi" => Some(("latin", true, true)),
+        "th" => Some(("th", true, true)),
+        "hi" => Some(("hi", true, true)),
+        "ar" => Some(("ar", true, true)),
         // The built-in font is enough for regular text; only the bold Korean font lacks or widens the letters
-        "ru" | "tr" => ("latin", false, true),
-        _ => return,
+        "ru" | "tr" => Some(("latin", false, true)),
+        _ => None,
     };
-    let key = format!("{group}{ui_first}");
-    if done_list(ctx, "fonts_lang", None).contains(&key) {
+    let key = want.map(|(group, ui_first, _)| format!("{group}{ui_first}")).unwrap_or_default();
+    let now = egui::Id::new("fonts_lang_now");
+    let before = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<String>(now), key.clone()));
+    if before == key {
+        return;
+    }
+    let loaded = done_list(ctx, "fonts_lang", None);
+    if !loaded.is_empty() {
+        let mut defs = ctx.fonts(|f| f.definitions().clone());
+        for list in defs.families.values_mut() {
+            // Stable sort: the others keep their order
+            list.sort_by_key(|n| n.starts_with("lang_"));
+        }
+        if let Some((_, ui_first, bold_first)) = want.filter(|_| loaded.contains(&key)) {
+            let (name, name_b) = (format!("lang_{key}"), format!("lang_{key}_b"));
+            let has_bold = defs.font_data.contains_key(&name_b);
+            let (reg, bold) = lang_places(ui_first, bold_first, has_bold);
+            if defs.font_data.contains_key(&name) {
+                put(&mut defs, &name, reg);
+            }
+            if has_bold {
+                put(&mut defs, &name_b, bold);
+            }
+        }
+        ctx.set_fonts(defs);
+        ctx.request_repaint();
+    }
+    let Some((group, ui_first, bold_first)) = want else { return };
+    if loaded.contains(&key) {
         return;
     }
     done_list(ctx, "fonts_lang", Some(&key));
-    use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
-    let hi = |b: bool| if b { FontPriority::Highest } else { FontPriority::Lowest };
     let bold = if bold_first { locate_group(group, true, None).and_then(|(p, i)| font_data(&p, i)) } else { None };
-    let bold_name = FontFamily::Name("bold".into());
+    let (reg_places, bold_places) = lang_places(ui_first, bold_first, bold.is_some());
     if let Some(fd) = locate_group(group, false, None).and_then(|(p, i)| font_data(&p, i)) {
-        let no_bold = bold_first && bold.is_none();
-        let mut fams = vec![
-            InsertFontFamily { family: FontFamily::Proportional, priority: hi(ui_first) },
-            InsertFontFamily { family: FontFamily::Monospace, priority: FontPriority::Lowest },
-            InsertFontFamily { family: bold_name.clone(), priority: hi(no_bold) },
-        ];
-        for n in 0..FONT_CHOICES.len() as u8 {
-            fams.push(InsertFontFamily { family: family(n, false), priority: hi(bold_first && n == 2) });
-            fams.push(InsertFontFamily { family: family(n, true), priority: hi(no_bold && n == 2) });
-        }
-        ctx.add_font(FontInsert { name: format!("lang_{key}"), data: fd, families: fams });
+        ctx.add_font(FontInsert { name: format!("lang_{key}"), data: fd, families: reg_places });
     }
     if let Some(fd) = bold {
-        let mut fams = vec![InsertFontFamily { family: bold_name, priority: FontPriority::Highest }];
-        fams.extend((0..FONT_CHOICES.len() as u8).map(|n| InsertFontFamily { family: family(n, true), priority: hi(n == 2) }));
-        ctx.add_font(FontInsert { name: format!("lang_{key}_b"), data: fd, families: fams });
+        ctx.add_font(FontInsert { name: format!("lang_{key}_b"), data: fd, families: bold_places });
     }
     ctx.request_repaint();
 }
@@ -332,11 +374,10 @@ pub fn ensure_text<'a>(ctx: &egui::Context, texts: impl Iterator<Item = &'a str>
     done_list(ctx, "fonts_more", Some(group));
     let one = missing.iter().copied().find(|c| group_of(*c) == Some(group));
     if let Some(fd) = locate_group(group, false, one).and_then(|(p, i)| font_data(&p, i)) {
-        use egui::epaint::text::{FontPriority, InsertFontFamily};
         let mut names = vec![FontFamily::Proportional, FontFamily::Monospace, FontFamily::Name("bold".into())];
         names.extend((0..FONT_CHOICES.len() as u8).flat_map(|n| [family(n, false), family(n, true)]));
         let families = names.into_iter().map(|family| InsertFontFamily { family, priority: FontPriority::Lowest }).collect();
-        ctx.add_font(egui::epaint::text::FontInsert { name: format!("more_{group}"), data: fd, families });
+        ctx.add_font(FontInsert { name: format!("more_{group}"), data: fd, families });
         ctx.data_mut(|d| d.insert_temp(at_id, std::time::Instant::now()));
     }
     // Even if that font was missing, another group may contain the characters, so try once more
@@ -417,4 +458,75 @@ fn locate_group(group: &str, bold: bool, one: Option<char>) -> Option<(std::path
     // Not found by name: any font containing the character
     let c = one.filter(|_| !bold)?;
     ask(&format!(":charset={:x}:{style}", c as u32)).map(|(f, i, ..)| (f, i))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The built-in font with other vertical metrics (in 1/1000 of the font size)
+    fn with_metrics(ascent: i32, descent: i32, gap: i32) -> egui::FontDefinitions {
+        let mut defs = egui::FontDefinitions::default();
+        let mut b = defs.font_data["Ubuntu-Light"].font.as_ref().as_ref().to_vec();
+        let table = |b: &[u8], tag: &[u8]| {
+            let n = u16::from_be_bytes([b[4], b[5]]) as usize;
+            let r = (0..n).map(|i| 12 + i * 16).find(|r| &b[*r..r + 4] == tag).unwrap();
+            u32::from_be_bytes(b[r + 8..r + 12].try_into().unwrap()) as usize
+        };
+        let head = table(&b, b"head");
+        let upm = u16::from_be_bytes([b[head + 18], b[head + 19]]) as i32;
+        let (hhea, os2) = (table(&b, b"hhea"), table(&b, b"OS/2"));
+        for (i, v) in [ascent, descent, gap].into_iter().enumerate() {
+            let v = ((v * upm / 1000) as i16).to_be_bytes();
+            b[hhea + 4 + i * 2..][..2].copy_from_slice(&v);
+            b[os2 + 68 + i * 2..][..2].copy_from_slice(&v);
+        }
+        defs.font_data.insert("Ubuntu-Light".into(), Arc::new(egui::FontData::from_owned(b)));
+        defs
+    }
+
+    /// (height of a row, middle of the letter H) at font size 20
+    fn row(defs: egui::FontDefinitions) -> (f32, f32) {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(defs);
+        let mut r = (0.0, 0.0);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let g = ui.painter().layout_no_wrap("H".into(), egui::FontId::proportional(20.0), egui::Color32::BLACK);
+            r = (g.size().y, g.mesh_bounds.center().y);
+        });
+        out.textures_delta.clear();
+        r
+    }
+
+    /// Yu Gothic has a large line gap: text must still be in the middle of its row, not at the top
+    #[test]
+    fn line_gap_keeps_text_centered() {
+        let (h0, mid0) = row(with_metrics(880, -120, 0));
+        let (h1, mid1) = row(with_metrics(880, -120, 500));
+        assert!((h0 - 20.0).abs() < 0.5, "{h0}");
+        assert!((h1 - 24.0).abs() < 0.5, "{h1}");
+        assert!(((mid1 - h1 / 2.0) - (mid0 - h0 / 2.0)).abs() <= 1.0, "{mid0}/{h0} {mid1}/{h1}");
+    }
+
+    /// Switching to another language and back gives the same font order for what is on screen
+    #[test]
+    fn language_fonts_step_back() {
+        let ctx = egui::Context::default();
+        crate::setup_fonts(&ctx);
+        let first = |lang: &str| -> Vec<Option<String>> {
+            ensure_lang(&ctx, lang);
+            ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+            [FontFamily::Proportional, FontFamily::Name("bold".into()), family(2, false), family(2, true)]
+                .iter()
+                .map(|f| ctx.fonts(|x| x.definitions().families[f].first().cloned()))
+                .collect()
+        };
+        let langs = ["ko", "ja", "th", "en", "ja", "ru", "vi", "ko", "th"];
+        let fresh: Vec<_> = langs.iter().map(|l| (*l, first(l))).collect();
+        for (i, (l, f)) in fresh.iter().enumerate() {
+            let same = fresh.iter().find(|(k, _)| k == l).unwrap();
+            assert_eq!(&same.1, f, "{l} #{i}");
+        }
+        assert_eq!(fresh[0].1, fresh[3].1); // Korean and English use the default fonts
+    }
 }

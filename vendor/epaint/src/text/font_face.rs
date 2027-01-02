@@ -613,9 +613,15 @@ impl FontFace {
     ) -> StyledMetrics {
         let pt_scale_factor = self.font.px_scale_factor(font_size * self.tweak.scale);
         let font_data = self.font.borrow_dependent();
-        let ascent = (font_data.metrics.ascent * pt_scale_factor).round_ui();
+        let ascent = font_data.metrics.ascent * pt_scale_factor;
         let descent = (font_data.metrics.descent * pt_scale_factor).round_ui();
-        let line_gap = (font_data.metrics.leading * pt_scale_factor).round_ui();
+        // Some fonts (e.g. Yu Gothic on Windows) ask for a line gap of half the font size.
+        // Keep the row at most 1.2 times the font size, and put half of the gap above the text and
+        // half below, like CSS does. With all of it below, text sits too high in buttons and title bars.
+        let max_gap = (1.2 * font_size * self.tweak.scale - (ascent - descent)).max(0.0);
+        let line_gap = (font_data.metrics.leading * pt_scale_factor).clamp(0.0, max_gap);
+        let ascent = (ascent + 0.5 * line_gap).round_ui();
+        let half_gap_below = (0.5 * line_gap).round_ui();
 
         let scale = font_size * self.tweak.scale * pixels_per_point;
         let px_scale_factor = self.font.px_scale_factor(scale);
@@ -637,7 +643,7 @@ impl FontFace {
             scale,
             y_offset_in_points,
             ascent,
-            row_height: ascent - descent + line_gap,
+            row_height: ascent - descent + half_gap_below,
             location,
             location_hash,
         }
